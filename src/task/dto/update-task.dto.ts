@@ -1,4 +1,4 @@
-import { IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString } from 'class-validator';
 
 export enum TaskStatus {
   TODO = 'TODO',
@@ -26,4 +26,13 @@ export class UpdateTaskDto {
   @IsInt()
   @IsOptional()
   version?: number;
+
+  @IsDateString()
+  @IsOptional()
+  deadline?: string;
+
+  @IsArray()
+  @IsOptional()
+  @IsString({ each: true })
+  taggedUsers?: string[];
 }

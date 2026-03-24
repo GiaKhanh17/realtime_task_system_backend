@@ -30,6 +30,12 @@ export class Task {
   @Column({ default: 0 })
   position: number;
 
+  @Column({ type: 'datetime', nullable: true })
+  deadline?: Date;
+
+  @Column({ type: 'simple-array', nullable: true })
+  taggedUsers?: string[];
+
   @Column({ name: 'created_by', length: 36 })
   createdBy: string;
 

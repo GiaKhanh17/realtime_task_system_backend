@@ -49,6 +49,8 @@ export class CreateTables1704000000000 implements MigrationInterface {
         description TEXT,
         status VARCHAR(50) NOT NULL DEFAULT 'TODO',
         position INT NOT NULL DEFAULT 0,
+        deadline DATETIME(6),
+        tagged_users TEXT,
         created_by VARCHAR(36) NOT NULL,
         created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
         updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),

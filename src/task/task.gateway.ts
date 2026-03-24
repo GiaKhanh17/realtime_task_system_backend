@@ -55,6 +55,13 @@ export class TaskGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.data.workspaces = new Set<string>();
       this.socketRegistry.server = this.server;
       client.join(`user:${payload.sub}`);
+
+      // Register user email for personal notifications
+      const userInfo = await this.usersService.findById(payload.sub);
+      if (userInfo?.email) {
+        this.socketRegistry.registerUserEmail(userInfo.email, client.id);
+        client.data.userEmail = userInfo.email;
+      }
     } catch (e) {
       client.disconnect();
     }
@@ -63,6 +70,13 @@ export class TaskGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleDisconnect(client: Socket) {
     const workspaces = client.data.workspaces as Set<string> | undefined;
     const user = client.data.user;
+    const userEmail = client.data.userEmail;
+
+    // Unregister user email
+    if (userEmail) {
+      this.socketRegistry.unregisterUserEmail(userEmail, client.id);
+    }
+
     if (workspaces && user?.sub) {
       for (const workspaceId of workspaces) {
         this.server.to(workspaceId).emit('presence_left', {
@@ -166,6 +180,42 @@ export class TaskGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.pushActivity(data.workspaceId, activityPayload);
       this.server.in(data.workspaceId).emit('task_created', newTask);
       this.server.in(data.workspaceId).emit('task_activity', activityPayload);
+
+      // Gửi notification cho toàn bộ workspace
+      const workspaceNotification = {
+        id: newTask.id,
+        type: 'task_created' as const,
+        workspaceId: data.workspaceId,
+        taskId: newTask.id,
+        taskTitle: newTask.title,
+        createdBy: user.sub,
+        createdByEmail: userInfo?.email ?? '',
+        timestamp: new Date().toISOString(),
+      };
+      this.server.in(data.workspaceId).emit('notification', workspaceNotification);
+
+      // Gửi personal notification cho những người được tag
+      if (data.taggedUsers && data.taggedUsers.length > 0) {
+        const personalNotification = {
+          id: newTask.id,
+          type: 'task_tagged' as const,
+          workspaceId: data.workspaceId,
+          taskId: newTask.id,
+          taskTitle: newTask.title,
+          createdBy: user.sub,
+          createdByEmail: userInfo?.email ?? '',
+          taggedUsers: data.taggedUsers,
+          timestamp: new Date().toISOString(),
+        };
+
+        // Gửi cho từng user được tag
+        for (const email of data.taggedUsers) {
+          const userSocketIds = this.socketRegistry.getSocketIdsForUser(email);
+          for (const socketId of userSocketIds) {
+            this.server.to(socketId).emit('personal_notification', personalNotification);
+          }
+        }
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to create task';
       client.emit('error', { message: errorMessage });

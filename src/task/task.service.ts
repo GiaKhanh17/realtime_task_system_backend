@@ -1,11 +1,13 @@
 import {
-    ConflictException,
-    ForbiddenException,
-    Injectable,
-    NotFoundException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { UsersService } from '../common/users/users.service';
+import { WorkspaceMember } from '../workspace/entities/workspace-member.entity';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { Task } from './entities/task.entity';
@@ -15,13 +17,19 @@ export class TaskService {
   constructor(
     @InjectRepository(Task)
     private taskRepository: Repository<Task>,
+    @InjectRepository(WorkspaceMember)
+    private memberRepository: Repository<WorkspaceMember>,
+    private usersService: UsersService,
   ) {}
 
   async create(data: CreateTaskDto, userId: string) {
-    const task = this.taskRepository.create({
+    const taskData = {
       ...data,
       createdBy: userId,
-    });
+      deadline: data.deadline ? new Date(data.deadline) : undefined,
+      taggedUsers: data.taggedUsers ?? [],
+    };
+    const task = this.taskRepository.create(taskData);
     return this.taskRepository.save(task);
   }
 
@@ -83,6 +91,26 @@ export class TaskService {
     // Check version for optimistic locking
     if (updateDto.version && task.version !== updateDto.version) {
       throw new ConflictException('Task đã được cập nhật bởi người khác');
+    }
+
+    if (updateDto.deadline) {
+      updateDto.deadline = new Date(updateDto.deadline).toISOString();
+    }
+
+    if (updateDto.taggedUsers) {
+      const currentUser = await this.usersService.findById(userId);
+      const currentUserEmail = currentUser?.email?.toLowerCase();
+      if (currentUserEmail) {
+        const currentlyTagged = (task.taggedUsers ?? []).map((t) => t.toLowerCase()).includes(currentUserEmail);
+        const willBeTagged = updateDto.taggedUsers.map((t) => t.toLowerCase()).includes(currentUserEmail);
+
+        if (currentlyTagged && !willBeTagged) {
+          const member = await this.memberRepository.findOne({ where: { workspaceId, userId } });
+          if (member?.role !== 'admin') {
+            throw new ForbiddenException('Bạn không thể bỏ mình ra khỏi người được tag, chỉ admin mới được thay đổi.');
+          }
+        }
+      }
     }
 
     Object.assign(task, updateDto);

@@ -14,6 +14,6 @@ import { WorkspaceService } from './workspace.service';
   ],
   controllers: [WorkspaceController],
   providers: [WorkspaceService],
-  exports: [WorkspaceService],
+  exports: [WorkspaceService, TypeOrmModule],
 })
 export class WorkspaceModule {}
